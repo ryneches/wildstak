@@ -110,6 +110,17 @@ as it is. License: GPL-3.0. The vendored display driver is Apache-2.0
       (only placeholder IPs and the intended `ryneches` project ID / URL).
 - [x] First commit; public repo at github.com/ryneches/wildstak, pushed.
 
+## Battery
+
+- [x] Battery level from a measured discharge (NOTES.md, "Battery life"):
+      `calibrate_linear` with `method: exact`, so the percentage is the
+      share of runtime left. firmware_version 0.3.4.
+- [ ] Device-side low-battery protection: below ~3.3 V, show one "charge
+      me" screen and stop rotating and syncing. The first discharge
+      ended at 2.58 V.
+- [ ] Server-side low-battery icon on the cards (NOTES.md, "Status
+      indicators"); with the new curve, 20% is about 12 days' warning.
+
 ## Rendering pathway (low priority / research only)
 
 `weekly_energy_dashboard.py` and `daily_energy_dashboard.py` render via

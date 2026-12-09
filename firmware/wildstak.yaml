@@ -26,7 +26,7 @@
 substitutions:
   name: wildstak
   friendly_name: WildStak
-  firmware_version: "0.3.3"
+  firmware_version: "0.3.4"
 
   # ---- Settings: defaults until Home Assistant's settings message arrives
   # (the HA controls under number:/select:/switch:, see wake.h) ----
@@ -355,19 +355,28 @@ sensor:
     update_interval: never
     lambda: 'return id(battery_voltage).state;'
     filters:
+      # Percent of runtime left, measured over a full discharge (2026-09-29
+      # to 2026-11-28: 60 days, rotating every 60 s, syncing hourly). Each
+      # point is the voltage seen when that share of the runtime remained.
+      # "exact" interpolates between points; the default (least_squares)
+      # fits one straight line through all of them.
       - calibrate_linear:
-          - 4.15 -> 100.0
-          - 3.96 -> 90.0
-          - 3.91 -> 80.0
-          - 3.85 -> 70.0
-          - 3.80 -> 60.0
-          - 3.75 -> 50.0
-          - 3.68 -> 40.0
-          - 3.58 -> 30.0
-          - 3.49 -> 20.0
-          - 3.41 -> 10.0
-          - 3.30 -> 5.0
-          - 3.27 -> 0.0
+          method: exact
+          datapoints:
+            - 2.76 -> 0.0
+            - 3.22 -> 5.0
+            - 3.34 -> 10.0
+            - 3.42 -> 15.0
+            - 3.47 -> 20.0
+            - 3.53 -> 25.0
+            - 3.59 -> 30.0
+            - 3.69 -> 40.0
+            - 3.75 -> 50.0
+            - 3.81 -> 60.0
+            - 3.89 -> 70.0
+            - 3.94 -> 80.0
+            - 3.96 -> 90.0
+            - 4.13 -> 100.0
       - clamp:
           min_value: 0
           max_value: 100

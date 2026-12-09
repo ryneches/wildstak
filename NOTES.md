@@ -532,7 +532,42 @@ ESPHome 2026.9.0 ships an official `epaper_spi` model,
 would need the same across-sleep patch, so the firmware keeps the vendored,
 known-good driver instead. It compiles on 2026.9.0.
 
+### Battery life (measured, 2026-09-29 to 2026-11-28)
+
+One full discharge on v0.3.2: rotating every 30 s (about 120 wakes an
+hour), syncing hourly, from a full charge to the device going silent in
+**60 days**. That is about twice the estimate below for the same settings,
+so real wakes cost roughly half of what was assumed. A second charge
+(from 2026-11-29) tracks the first within 0.01 V day for day.
+
+The voltage curve, as hourly means from Home Assistant's long-term
+statistics, at the time each share of the runtime remained:
+
+| Runtime left | 100% | 90% | 80% | 70% | 60% | 50% | 40% | 30% | 20% | 10% | 5% | 0% |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Volts | 4.13 | 3.96 | 3.94 | 3.89 | 3.81 | 3.75 | 3.69 | 3.59 | 3.47 | 3.34 | 3.22 | 2.76 |
+
+`battery_level` interpolates these points (`calibrate_linear` with
+`method: exact`), so the Battery entity is the share of runtime left: at
+these settings 1% is about 0.6 days, and 20% leaves about 12 days. Up
+to v0.3.3 the table had no `method`, and the default (`least_squares`)
+fits one straight line through all points; it read 0% at 3.30 V, five
+days before the device actually stopped.
+
+Things the curve shows:
+- The first ~5% after a charge goes fast (4.13 to 3.99 V in three days),
+  then a flat shoulder: 3.93-3.94 V for most of days 9-15. ADC readings
+  are in 0.01 V steps, so the level moves in jumps of up to 5% there.
+- Below 3.3 V the voltage falls quickly: 3.30 V to dead in about 5 days.
+- The last reading was 2.58 V. That is a deep discharge for a Li-ion
+  cell, so the board's protection (if any) cut off below it.
+  Device-side low-battery protection (see Ideas) should stop well above
+  that, around 3.3 V, about 8% on this scale.
+- Charging takes about 4 hours.
+
 ### Power budget (estimates, not measurements)
+
+The measured battery life above is about twice these estimates.
 
 Assumptions: ~47 mA awake with radio off at 240 MHz, ~110 mA averaged
 with Wi-Fi on, ~50 uA board-level deep sleep (unknown for the E1001), 2000

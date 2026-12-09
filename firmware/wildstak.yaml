@@ -26,7 +26,7 @@
 substitutions:
   name: wildstak
   friendly_name: WildStak
-  firmware_version: "0.3.4"
+  firmware_version: "0.3.5"
 
   # ---- Settings: defaults until Home Assistant's settings message arrives
   # (the HA controls under number:/select:/switch:, see wake.h) ----
@@ -37,6 +37,11 @@ substitutions:
   service_s: "120"           # service mode countdown
   full_refresh_every: "60"   # refreshes between de-ghosting full refreshes; 0 = never
   deep_sleep_enabled: "true" # false: stay awake with Wi-Fi up (bench / USB power)
+
+  # ---- Low-battery protection (NOTES.md, "Battery life") ----
+  battery_cutoff_v: "3.30"   # below this after a sync: "Battery low" screen, cards stop (~8%)
+  battery_resume_v: "3.50"   # cards resume at or above this (~22%; charging reads > 4 V)
+  battery_check_min: "60"    # while stopped, measure this often (no radio, no refresh)
 
   # ---- Site: set all of these in device.yaml ----
   # Where `make` publishes the card manifest (see Makefile); manifest_host is
@@ -75,6 +80,9 @@ esphome:
           s.service_s = ${service_s};
           s.full_refresh_every = ${full_refresh_every};
           s.deep_sleep = ${deep_sleep_enabled};
+          wake::battery_limits.cutoff_v = ${battery_cutoff_v};
+          wake::battery_limits.resume_v = ${battery_resume_v};
+          wake::battery_limits.check_s = ${battery_check_min} * 60;
           wake::on_boot();  // replaces the defaults with HA's settings, if any
           id(epaper_display)->set_full_update_every(s.full_refresh_every);
           // Current values for the HA controls (sent when MQTT connects).
@@ -566,10 +574,19 @@ script:
   # order: draw (radio off, light-sleep refresh), then sync if due, then
   # redraw if the sync replaced the card on the panel. With no valid time or
   # an empty cache the sync comes first.
+  #
+  # While the battery is low, a pass only measures it: still low, the
+  # low-battery screen stays (drawn once); recovered, the carousel resumes.
   - id: wake_cycle
     mode: single
     then:
       - lambda: 'wake::pass_begin();'
+      - if:
+          condition:
+            lambda: 'return wake::state.low_battery && !wake::boot.service_requested;'
+          then:
+            - script.execute: measure
+            - script.wait: measure
       - if:
           condition:
             lambda: 'return wake::boot.service_requested;'
@@ -579,12 +596,20 @@ script:
           else:
             - if:
                 condition:
-                  lambda: 'return wake::boot.sync_first;'
+                  lambda: 'return wake::state.low_battery;'
+                then:
+                  - lambda: 'wake::draw_low_battery(id(epaper_display));'
+            - if:
+                condition:
+                  lambda: 'return !wake::state.low_battery && wake::boot.sync_first;'
                 then:
                   - script.execute: sync_cards
                   - script.wait: sync_cards
                   - lambda: 'wake::draw_carousel(id(epaper_display), false);'
-                else:
+            - if:
+                condition:
+                  lambda: 'return !wake::state.low_battery && !wake::boot.sync_first;'
+                then:
                   - lambda: 'wake::draw_carousel(id(epaper_display), false);'
                   - if:
                       condition:
@@ -632,6 +657,19 @@ script:
             - lambda: 'wake::boot.radio_on = false;'
       - lambda: 'wake::service_end(id(epaper_display));'
 
+  # Battery and SHT40 (the SHT40 measures while the divider settles). The
+  # reading also decides low battery (wake::battery_measured).
+  - id: measure
+    mode: single
+    then:
+      - output.turn_on: bsp_battery_enable
+      - component.update: sht
+      - delay: 100ms
+      - component.update: battery_voltage
+      - component.update: battery_level
+      - output.turn_off: bsp_battery_enable
+      - lambda: 'wake::battery_measured(id(battery_voltage).state, id(battery_level).state);'
+
   # Wi-Fi up, measurements, clock, manifest, changed cards into the flash
   # cache; Wi-Fi down again unless service mode or awake mode needs it.
   - id: sync_cards
@@ -643,14 +681,9 @@ script:
           id(ntp_synced) = false;
           wake::boot.settings_received = 0;
       # Battery before Wi-Fi: association draws current peaks that sag the
-      # cell by up to 60 mV (v0.3.0 readings). The SHT40 measures while the
-      # divider settles.
-      - output.turn_on: bsp_battery_enable
-      - component.update: sht
-      - delay: 100ms
-      - component.update: battery_voltage
-      - component.update: battery_level
-      - output.turn_off: bsp_battery_enable
+      # cell by up to 60 mV (v0.3.0 readings).
+      - script.execute: measure
+      - script.wait: measure
       - wifi.enable:
       - wait_until:
           condition:
@@ -755,10 +788,6 @@ script:
           s.last_sync_attempt = wake::now();
           if (s.last_sync_result == wake::SYNC_OK)
             s.last_sync_ok = s.last_sync_attempt;
-          if (!std::isnan(id(battery_voltage).state)) {
-            s.battery_v = id(battery_voltage).state;
-            s.battery_pct = (int8_t) id(battery_level).state;
-          }
           if (!std::isnan(id(temp_sensor).state)) {
             s.temp_c = id(temp_sensor).state;
             s.humidity = id(hum_sensor).state;
@@ -850,7 +879,8 @@ display:
       it.printf(c1, y1, id(font_pixel), Color::BLACK, "Clock set: %s", when(s.last_ntp).c_str());
       y1 += row;
       if (s.battery_pct >= 0)
-        it.printf(c1, y1, id(font_pixel), Color::BLACK, "Battery: %.2fV (%d%%)", s.battery_v, (int) s.battery_pct);
+        it.printf(c1, y1, id(font_pixel), Color::BLACK, "Battery: %.2fV (%d%%)%s", s.battery_v, (int) s.battery_pct,
+                  s.low_battery ? "  LOW, cards stopped" : "");
       else
         it.printf(c1, y1, id(font_pixel), Color::BLACK, "Battery: not measured yet");
       y1 += row;

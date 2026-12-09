@@ -8,11 +8,16 @@
 //   Service: entered by the green button or any power-on/reflash. Wi-Fi up,
 //     immediate sync, a live status screen with a countdown bar, reachable on
 //     the network until the countdown ends; then back to the carousel.
+//   Low battery: a sync measured the battery below the cutoff. The panel
+//     shows "Battery low" and the carousel stops; the device wakes hourly to
+//     measure (no radio, no refresh) and resumes once the battery is back
+//     above the resume voltage. The green button still opens service mode.
 //
 // All carousel scheduling is a pure function of the RTC time, the settings
 // and the flash cache; per-wake state is `state`, in RTC memory. YAML owns the
 // network steps (Wi-Fi, HTTP, SNTP) and calls into this file for the rest.
 
+#include <cmath>
 #include <cstdint>
 #include <cstdlib>
 #include <ctime>
@@ -68,7 +73,7 @@ static Settings settings = {
     .deep_sleep = true,
 };
 
-enum class Shown : uint8_t { NONE = 0, CARD, MESSAGE, SERVICE };
+enum class Shown : uint8_t { NONE = 0, CARD, MESSAGE, SERVICE, LOW_BATTERY };
 enum SyncResult : uint8_t { SYNC_NEVER = 0, SYNC_OK, SYNC_NO_WIFI, SYNC_MANIFEST_FAILED, SYNC_CARD_FAILED };
 
 // RTC memory: survives deep sleep, cleared by power loss / reset.
@@ -95,8 +100,9 @@ struct State {
   uint32_t next_deadline;
   Settings ha_settings;  // last settings received from Home Assistant
   uint8_t has_ha_settings;
+  uint8_t low_battery;   // carousel stopped until the battery recovers
 };
-static constexpr uint32_t MAGIC = 0x57414B35;  // "WAK5"
+static constexpr uint32_t MAGIC = 0x57414B36;  // "WAK6"
 static_assert(std::is_trivially_default_constructible_v<State>,
               "RTC state must not have a constructor: it would run on every deep-sleep wake");
 static RTC_DATA_ATTR State state;
@@ -126,6 +132,14 @@ struct Boot {
   int service_step = -1;         // bar step last drawn
 };
 static Boot boot;
+
+// Low-battery protection (thresholds from YAML substitutions at boot).
+struct BatteryLimits {
+  float cutoff_v;    // below this after a sync: stop the carousel
+  float resume_v;    // at or above this: resume (hysteresis)
+  uint32_t check_s;  // while stopped, measure this often
+};
+static BatteryLimits battery_limits = {.cutoff_v = 3.30f, .resume_v = 3.50f, .check_s = 3600};
 
 static constexpr uint32_t INTERACTION_AWAKE_MS = 30000;
 static constexpr uint32_t BUTTON_IGNORE_MS = 1000;  // the waking press also reports on_press
@@ -163,6 +177,8 @@ inline int carousel_index(uint32_t t) {
 }
 
 inline uint32_t next_deadline(uint32_t t) {
+  if (state.low_battery)
+    return t + battery_limits.check_s;
   uint32_t d = (t / settings.rotate_s + 1) * settings.rotate_s;
   const uint32_t s = sync_boundary(t) + settings.sync_period_s;
   if (s < d)
@@ -286,6 +302,26 @@ inline void set_deep_sleep(bool on) {
   store_setting("deep_sleep");
 }
 
+// ---- Battery ----
+// Every measurement (sync, or a low-battery check wake) lands here. Entering
+// low battery needs deep sleep on: with it off the device is on USB power by
+// intent, and a missing battery mustn't stop it.
+inline void battery_measured(float v, float pct) {
+  if (std::isnan(v))
+    return;
+  state.battery_v = v;
+  state.battery_pct = (int8_t) pct;
+  if (!state.low_battery && settings.deep_sleep && v < battery_limits.cutoff_v) {
+    state.low_battery = 1;
+    ESP_LOGW(TAG, "battery %.2f V below %.2f V: cards stopped until it reaches %.2f V", v,
+             battery_limits.cutoff_v, battery_limits.resume_v);
+  } else if (state.low_battery && (v >= battery_limits.resume_v || !settings.deep_sleep)) {
+    state.low_battery = 0;
+    boot.sync_requested = true;  // tell Home Assistant soon
+    ESP_LOGI(TAG, "battery %.2f V: cards resumed", v);
+  }
+}
+
 // ---- Rendering hooks for the YAML display lambda ----
 enum class Mode : uint8_t { CARD_IMAGE, MESSAGE, SERVICE };
 struct RenderRequest {
@@ -343,8 +379,28 @@ inline void load_carousel(Display *d, int index) {
   state.shown_slot = -1;
 }
 
-// Draw the card the clock calls for. Skips the refresh if it's already up.
+// The low-battery screen, in place of the carousel. Drawn once: it stays on
+// the panel without power, and check wakes don't refresh it.
+inline void draw_low_battery(Display *d) {
+  if (state.shown == Shown::LOW_BATTERY)
+    return;
+  ensure_base(d);
+  render.mode = Mode::MESSAGE;
+  render.message = "Battery low: please charge";
+  d->render_only();
+  refresh(d);
+  state.shown = Shown::LOW_BATTERY;
+  state.shown_slot = -1;
+  ESP_LOGI(TAG, "low battery screen");
+}
+
+// Draw the card the clock calls for (the low-battery screen while the battery
+// is low). Skips the refresh if it's already up.
 inline void draw_carousel(Display *d, bool force) {
+  if (state.low_battery) {
+    draw_low_battery(d);
+    return;
+  }
   const int index = carousel_index(effective_now());
   if (!force && state.shown == Shown::CARD && index == state.shown_slot) {
     ESP_LOGD(TAG, "card %d already shown", index);
@@ -360,6 +416,10 @@ inline void draw_carousel(Display *d, bool force) {
 // After a sync replaced the card on the panel: show the new version (the
 // previous frame is still in RAM from this wake's refresh).
 inline void redraw_rewritten(Display *d) {
+  if (state.low_battery) {  // this sync found the battery low
+    draw_low_battery(d);
+    return;
+  }
   if (!boot.shown_rewritten || state.shown != Shown::CARD)
     return;
   boot.shown_rewritten = false;

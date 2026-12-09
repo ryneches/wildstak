@@ -83,6 +83,19 @@ Two modes:
   radio goes off first, then the carousel card is drawn: a partial refresh,
   because the service screen is still the driver's previous frame in RAM.
 
+- **Low battery.** Not a mode you enter by hand: a sync that measures the
+  battery below `battery_cutoff_v` (default 3.30 V, about 8% and 5 days
+  before the device would die) finishes, so Home Assistant gets that
+  reading, and then the panel shows "Battery low: please charge" instead
+  of a card. From then on each wake only measures the battery (no radio,
+  no refresh; the message stays on the e-ink panel), every
+  `battery_check_min` (default 60). At or above `battery_resume_v`
+  (default 3.50 V; a charging cell reads above 4 V) the carousel resumes
+  with a sync. The green button still opens service mode (its status line
+  says "LOW, cards stopped"); white buttons only trigger a measurement. With
+  deep sleep off the cutoff never applies. Home Assistant sees the
+  battery and other readings go unavailable after 3 h (`expire_after`).
+
 Why this shape: the diagnostics card used to be a carousel item, which
 needed a frozen snapshot in RTC memory so the next wake could re-render it
 as the partial-refresh base. As a mode it only ever transitions within one
@@ -561,8 +574,8 @@ Things the curve shows:
 - Below 3.3 V the voltage falls quickly: 3.30 V to dead in about 5 days.
 - The last reading was 2.58 V. That is a deep discharge for a Li-ion
   cell, so the board's protection (if any) cut off below it.
-  Device-side low-battery protection (see Ideas) should stop well above
-  that, around 3.3 V, about 8% on this scale.
+  Low-battery protection (v0.3.5, see "Modes and the wake cycle") stops
+  the device at 3.30 V, about 8% on this scale.
 - Charging takes about 4 hours.
 
 ### Power budget (estimates, not measurements)
@@ -617,10 +630,8 @@ Service mode ideas for later (discussed 2026-09-29): Wi-Fi setup for other
 people (`captive_portal` + `wifi: ap:` or `esp32_improv`, plus a small
 `web_server` page for the manifest URL and MQTT broker; DHCP is now the
 default); a QR code on the service screen (`qr_code`); an error history
-(last few sync failures, RTC memory). Device-side low-battery protection
-(stop syncs and refreshes below a critical voltage, one "charge me"
-screen) and quiet hours (no rotation overnight) are the most useful next
-features.
+(last few sync failures, RTC memory). Quiet hours (no rotation
+overnight) are the most useful next feature.
 
 **Status indicators, drawn server-side (planned, decided 2026-09-29).**
 Indicators such as a low-battery icon are drawn onto the

@@ -115,9 +115,18 @@ as it is. License: GPL-3.0. The vendored display driver is Apache-2.0
 - [x] Battery level from a measured discharge (NOTES.md, "Battery life"):
       `calibrate_linear` with `method: exact`, so the percentage is the
       share of runtime left. firmware_version 0.3.4.
-- [ ] Device-side low-battery protection: below ~3.3 V, show one "charge
-      me" screen and stop rotating and syncing. The first discharge
+- [x] Device-side low-battery protection (v0.3.5): below 3.30 V after a
+      sync, a "Battery low: please charge" screen and no rotation or sync;
+      hourly radio-off checks resume it at 3.50 V. The first discharge
       ended at 2.58 V.
+- [x] Tested on hardware with forced thresholds (cutoff 4.50 V): entered
+      after a sync, white button left the screen alone, green opened
+      service mode marked LOW, reflashing normal thresholds resumed the
+      cards. Not tested: resuming from an hourly check wake.
+- [ ] Readings straight after a reboot come out ~0.07 V above hourly
+      syncs (4.01 vs 3.94 V, 2026-12-09). Likely the card refresh just
+      before an hourly sync sags the cell; confirm, and if so measure
+      before drawing.
 - [ ] Server-side low-battery icon on the cards (NOTES.md, "Status
       indicators"); with the new curve, 20% is about 12 days' warning.
 

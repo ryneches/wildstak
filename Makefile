@@ -50,6 +50,8 @@ DATA_DIR       ?= docs/data
 MANIFEST       ?= $(DATA_DIR)/dashboards.txt
 DASHBOARDS_PAGE ?= docs/dashboards.md
 KEY_FILE       ?= .env
+# Status indicators' on/off state between runs (not under docs/: that's public).
+INDICATOR_STATE ?= .cache/indicators.json
 CONFIG         ?= $(DASHBOARDS_DIR)/config.toml
 # The venv from requirements.txt if there is one, else whatever python3 is.
 PYTHON         ?= $(if $(wildcard .venv/bin/python),.venv/bin/python,python3)
@@ -64,7 +66,7 @@ DASHBOARD_IMAGES  := $(patsubst $(DASHBOARDS_DIR)/%.py,$(MEDIA_DIR)/%.png,$(DASH
 MANIFEST_REL      := $(patsubst docs/%,%,$(MANIFEST))
 
 .DEFAULT_GOAL := cards
-.PHONY: cards site dashboards manifest dashboards_page check_base_url clean help
+.PHONY: cards site dashboards indicators manifest dashboards_page check_base_url clean help
 
 cards: check_base_url dashboards manifest
 
@@ -89,6 +91,13 @@ dashboards: | $(MEDIA_DIR)
 			-o "$(MEDIA_DIR)/$$(basename "$$script" .py).png" || exit 1; \
 	done
 
+# Status indicators (tools/indicators.py), e.g. a low-battery icon, stamped
+# onto the rendered cards before their hashes go into the manifest. Does
+# nothing without an [indicators] table in config.toml.
+indicators: dashboards
+	@$(PYTHON) tools/indicators.py --config $(CONFIG) --key-file $(KEY_FILE) \
+		--state $(INDICATOR_STATE) $(DASHBOARD_IMAGES)
+
 # Manifest format (see NOTES.md, "Firmware redesign (v0.3)"):
 #   line 1  - ISO8601 UTC timestamp of this `make` run ("cards generated at")
 #   line 2+ - one card per line: "<hash> <url>", where <hash> is the first 16
@@ -99,7 +108,7 @@ dashboards: | $(MEDIA_DIR)
 # Line order is the rotation order: card i is the device's cache slot i.
 # The file is written to a temp name and renamed, so a device fetching
 # mid-run never sees a half-written manifest.
-manifest: check_base_url dashboards | $(DATA_DIR)
+manifest: check_base_url dashboards indicators | $(DATA_DIR)
 	@{ \
 		date -u +%Y-%m-%dT%H:%M:%SZ; \
 		for img in $(DASHBOARD_IMAGES); do \
@@ -138,7 +147,7 @@ clean:
 
 help:
 	@echo "make [cards]          - render every card and write the manifest (serve docs/)"
-	@echo "make dashboards       - render card PNGs only"
+	@echo "make dashboards       - render card PNGs only (no indicators)"
 	@echo "make manifest         - render cards, then write the manifest"
 	@echo "make site             - cards + docs/dashboards.md + zensical build"
 	@echo "make dashboards_page  - render cards, then write docs/dashboards.md"

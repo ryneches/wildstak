@@ -127,8 +127,11 @@ as it is. License: GPL-3.0. The vendored display driver is Apache-2.0
       syncs (4.01 vs 3.94 V, 2026-12-09). Likely the card refresh just
       before an hourly sync sags the cell; confirm, and if so measure
       before drawing.
-- [ ] Server-side low-battery icon on the cards (NOTES.md, "Status
-      indicators"); with the new curve, 20% is about 12 days' warning.
+- [x] Server-side low-battery icon on the cards (`tools/indicators.py`,
+      run by the Makefile between rendering and the manifest; NOTES.md,
+      "Status indicators"). Opt-in (`[indicators]` in config.toml); tested
+      against a live HA with forced thresholds. Not used on the original
+      ujihouse setup, which watches the battery in HA.
 
 ## Rendering pathway (low priority / research only)
 

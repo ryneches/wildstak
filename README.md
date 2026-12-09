@@ -86,6 +86,12 @@ your sensors:
 It pairs each kWh sensor with its W sensor and prints `[[entities]]` tables.
 Paste the ones you want into `dashboards/config.toml`, shorten the labels
 (the label column is 80 px), and set `ha_url` and `timezone` there too.
+Optional: to have the cards themselves warn about a low battery, uncomment
+the `[indicators]` table once the device is in Home Assistant (below) and
+set `battery_entity` to its Battery sensor. Every card then shows a battery
+icon in its upper-left corner at 20% or less (about a week before the
+device stops itself). Otherwise keep an eye on the Battery sensor in Home
+Assistant.
 
 Then tell `make` where the cards will be served, and render them:
 
@@ -155,7 +161,7 @@ MQTT over TLS.
 |---|---|
 | `dashboards/` | Card scripts, the shared `dashboardlib.py`, config, fonts |
 | `firmware/` | ESPHome config, C++ headers, the vendored display driver |
-| `tools/` | `ha_sensors.py` (pick sensors), `masthead.py` (draws the masthead) |
+| `tools/` | `ha_sensors.py` (pick sensors), `indicators.py` (low-battery icon on the cards), `masthead.py` (draws the masthead) |
 | `assets/` | The masthead and the card images in this README |
 | `Makefile` | Renders cards and the manifest |
 | `NOTES.md` | Design, measurements, hardware quirks |

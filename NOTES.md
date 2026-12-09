@@ -633,7 +633,9 @@ default); a QR code on the service screen (`qr_code`); an error history
 (last few sync failures, RTC memory). Quiet hours (no rotation
 overnight) are the most useful next feature.
 
-**Status indicators, drawn server-side (planned, decided 2026-09-29).**
+**Status indicators, drawn server-side (decided 2026-09-29, built
+2026-12-09 as `tools/indicators.py`; the Makefile's `indicators` step;
+opt-in, via an `[indicators]` table in config.toml).**
 Indicators such as a low-battery icon are drawn onto the
 card PNGs on the server by an image post-processor that the Makefile runs
 after rendering, using the latest values in Home Assistant (the device
@@ -644,6 +646,11 @@ the device would have required recording overlays in the panel state and
 redrawing them onto the restored previous frame.) Icon spec: upper-left
 corner, a battery outline with a small bump on the right, left 20% filled
 black, rest white; shown at <= 20%, cleared at >= 25% to avoid flicker.
+The on/off decision is kept in `.cache/indicators.json` (not under
+`docs/`, which is served publicly); when HA or the reading is unavailable,
+the last decision stands. With the measured curve, 20% is about 7 days
+before the 3.30 V cutoff. The icon lags the reading by up to an hour
+(cards render on the hour, the device syncs at :05).
 
 ### Prior art
 

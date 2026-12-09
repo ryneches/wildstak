@@ -53,6 +53,15 @@ energy = "sensor.washing_machine_energy"
 power  = "sensor.washing_machine_power"
 label  = "Washer"
 
+# Optional: a low-battery icon stamped onto every card (tools/indicators.py).
+# Off unless you uncomment this table. battery_entity is the device's
+# Battery sensor in Home Assistant (its percent is runtime left; see
+# NOTES.md). Without it, watch the Battery sensor in Home Assistant instead.
+# [indicators]
+# battery_entity = "sensor.wildstak_battery"
+# battery_show_at = 20    # icon at or below this percent
+# battery_clear_at = 25   # and gone at or above this one
+
 [cards.weekly_energy]
 title_left  = "Daily Usage"
 title_right = "Weekly Usage"

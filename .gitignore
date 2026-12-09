@@ -9,6 +9,7 @@ firmware/secrets.yaml
 # Build output
 firmware/.esphome/
 __pycache__/
+.cache/
 .venv/
 docs/media/
 docs/data/
